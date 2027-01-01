@@ -222,6 +222,26 @@ aside{
 .file-btn:hover{background:var(--accent-hover)}
 .file-btn:active{transform:translateY(1px)}
 .file-btn input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.paste-btn{
+  flex-shrink:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:9px 12px;
+  border-radius:9px;
+  border:1px solid var(--line);
+  background:var(--panel-2);
+  color:var(--ink);
+  font:inherit;
+  font-weight:600;
+  font-size:13px;
+  cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s;
+  white-space:nowrap;
+}
+.paste-btn:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.paste-btn svg{width:15px;height:15px}
 
 .url-form{display:flex;gap:6px;align-items:stretch}
 .url-input-wrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}
@@ -1163,6 +1183,10 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
           Choose image
           <input type="file" id="file" accept="image/*">
         </label>
+        <button type="button" class="paste-btn" id="pasteImgBtn" title="Paste copied image or image URL from clipboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/></svg>
+          Paste
+        </button>
       </div>
 
       <form class="url-form" id="urlForm" autocomplete="off">
@@ -1669,7 +1693,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
   // ---------- Three.js Scene ----------
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -1783,6 +1807,8 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
   // ---------- Smooth Orbit & Parallax Camera ----------
   const isCompactViewport = () => view.clientWidth <= 760;
+  let modelFrontRadius = 0.45;
+  const minZoomDist = () => Math.max(0.88, modelFrontRadius + 0.38);
   const defaultDist = () => {
     if (state.mode === 'spatial') return isCompactViewport() ? 2.72 : 2.18;
     return isCompactViewport() ? 3.05 : 2.55;
@@ -1803,7 +1829,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   let floatStart = performance.now();
 
   function setCameraPreset(preset) {
-    if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = 1.28; }
+    if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = Math.max(minZoomDist(), modelFrontRadius + 0.68); }
     else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = isCompactViewport() ? 2.78 : 2.18; }
     else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = isCompactViewport() ? 2.95 : 2.4; }
     else if (preset === 'back') { orbit.targetYaw = Math.PI; orbit.targetPitch = 0.05; orbit.targetDist = isCompactViewport() ? 2.95 : 2.4; }
@@ -1908,7 +1934,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       if (lastPinchDist > 0) {
         const scale = lastPinchDist / Math.max(1, d);
-        orbit.targetDist = Math.max(0.65, Math.min(8.5, orbit.targetDist * scale));
+        orbit.targetDist = Math.max(minZoomDist(), Math.min(8.5, orbit.targetDist * scale));
       }
       lastPinchDist = d;
     }
@@ -1930,7 +1956,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   view.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = Math.exp(e.deltaY * 0.0012);
-    orbit.targetDist = Math.max(0.65, Math.min(8.5, orbit.targetDist * factor));
+    orbit.targetDist = Math.max(minZoomDist(), Math.min(8.5, orbit.targetDist * factor));
   }, { passive: false });
 
   view.addEventListener('dblclick', e => {
@@ -1955,8 +1981,9 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
   // ---------- Procedural Sample Generators ----------
   function makeSampleBear() {
-    const c = document.createElement('canvas'); c.width = c.height = 480;
+    const c = document.createElement('canvas'); c.width = c.height = 960;
     const g = c.getContext('2d');
+    g.scale(2, 2);
     const circle = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
 
     // Outer ears
@@ -2019,8 +2046,9 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   }
 
   function makeSampleBadge() {
-    const c = document.createElement('canvas'); c.width = c.height = 480;
+    const c = document.createElement('canvas'); c.width = c.height = 960;
     const g = c.getContext('2d');
+    g.scale(2, 2);
     const cx = 240, cy = 240;
 
     // Outer scalloped seal
@@ -2066,8 +2094,9 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   }
 
   function makeSampleMountain() {
-    const c = document.createElement('canvas'); c.width = 520; c.height = 380;
+    const c = document.createElement('canvas'); c.width = 1040; c.height = 760;
     const g = c.getContext('2d');
+    g.scale(2, 2);
 
     // Sky
     const sky = g.createLinearGradient(0, 0, 0, 260);
@@ -2592,13 +2621,16 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       }
     }
 
-    // High-res color texture (up to 1024px) with exact image dimensions (no border pad!)
-    const texScale = Math.min(1, 1024 / Math.max(iw, ih));
+    // High-res color texture (up to 2048px, safely clamped to GPU limit) for razor-sharp close-up zoom!
+    const maxTexDim = Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
+    const texScale = Math.min(1, maxTexDim / Math.max(iw, ih));
     const tw = Math.max(2, Math.round(iw * texScale));
     const th = Math.max(2, Math.round(ih * texScale));
     texCanvas = document.createElement('canvas');
     texCanvas.width = tw; texCanvas.height = th;
     const tg = texCanvas.getContext('2d');
+    tg.imageSmoothingEnabled = true;
+    tg.imageSmoothingQuality = 'high';
     if (fullFrame) {
       tg.fillStyle = '#ffffff';
       tg.fillRect(0, 0, tw, th);
@@ -2608,7 +2640,10 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     if (sharedTex) sharedTex.dispose();
     sharedTex = new THREE.CanvasTexture(texCanvas);
     sharedTex.encoding = THREE.sRGBEncoding;
-    sharedTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    sharedTex.generateMipmaps = true;
+    sharedTex.minFilter = THREE.LinearMipmapLinearFilter;
+    sharedTex.magFilter = THREE.LinearFilter;
+    sharedTex.anisotropy = renderer.capabilities.getMaxAnisotropy ? Math.min(16, renderer.capabilities.getMaxAnisotropy()) : 8;
     sharedTex.needsUpdate = true;
 
     const uvs = new Float32Array(n * 2);
@@ -3228,6 +3263,9 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       posFront[i * 3 + 2] += zShift;
       posBack[i * 3 + 2] += zShift;
     }
+    // Track actual front surface protrusion so close-up zoom never clips inside the model!
+    modelFrontRadius = Math.max(0.15, (maxLocalZ - minLocalZ) * 0.5);
+    if (orbit.targetDist < minZoomDist()) orbit.targetDist = minZoomDist();
 
     // Position floating soft shadow nicely beneath the subject
     shadowMesh.position.y = minLocalY - 0.22;
@@ -3902,13 +3940,72 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     if (f) loadImageFile(f);
   });
 
+  // One-tap Clipboard Paste button (works on mobile & desktop!)
+  async function pasteFromClipboard() {
+    if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = item.types.find(t => t.startsWith('image/'));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            const ext = imgType.split('/')[1] || 'png';
+            const file = new File([blob], `pasted-image.${ext}`, { type: imgType });
+            loadImageFile(file);
+            return;
+          }
+        }
+        // No image in clipboard? Try reading a copied image URL!
+        for (const item of items) {
+          if (item.types.includes('text/plain')) {
+            const textBlob = await item.getType('text/plain');
+            const text = (await textBlob.text()).trim();
+            if (/^(https?:\/\/|data:image\/)/i.test(text)) {
+              $('imgUrl').value = text;
+              syncUrlClearBtn();
+              loadImageURL(text);
+              return;
+            }
+          }
+        }
+        setStatus('No image found in clipboard. Copy an image first, then tap Paste.', 'error', 3800);
+        return;
+      } catch {
+        // Permission denied or blocked — try text fallback below
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      try {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (/^(https?:\/\/|data:image\/)/i.test(text)) {
+          $('imgUrl').value = text;
+          syncUrlClearBtn();
+          loadImageURL(text);
+          return;
+        }
+      } catch {}
+    }
+    setStatus('Clipboard access blocked. Press Ctrl+V (desktop) or paste directly into the URL box / use Choose image.', 'error', 4800);
+  }
+  $('pasteImgBtn').addEventListener('click', pasteFromClipboard);
+
   window.addEventListener('paste', e => {
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
     for (const item of items) {
       if (item.type.startsWith('image/')) {
         const f = item.getAsFile();
-        if (f) { loadImageFile(f); break; }
+        if (f) { loadImageFile(f); return; }
+      }
+    }
+    // If pasting URL text outside an input field, load it directly!
+    if (tag !== 'input' && tag !== 'textarea') {
+      const text = (e.clipboardData.getData('text/plain') || '').trim();
+      if (/^(https?:\/\/|data:image\/)/i.test(text)) {
+        $('imgUrl').value = text;
+        syncUrlClearBtn();
+        loadImageURL(text);
       }
     }
   });
