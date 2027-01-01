@@ -7,6 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Image to 3D">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <title>Image to 3D — Browser 3D Mesh Studio</title>
 <meta name="description" content="Convert any image into a watertight 3D model in the browser. Supports Solid inflation, Extruded cutouts, Relief heightmaps, live sculpting controls, studio lighting, and GLB/STL/OBJ/PNG export.">
 <style>
@@ -107,13 +112,45 @@ aside{
   justify-content:space-between;
   gap:10px;
 }
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-logo{
+  width:34px;
+  height:34px;
+  border-radius:9px;
+  flex-shrink:0;
+  box-shadow:0 3px 10px rgba(43,80,230,.28);
+  display:block;
+}
+.brand-text{min-width:0}
 .brand h1{
-  font-size:17px;
+  font-size:16.5px;
   font-weight:700;
   letter-spacing:-.02em;
   margin:0;
   line-height:1.15;
 }
+.install-btn{
+  font:inherit;
+  font-size:11.5px;
+  font-weight:700;
+  height:28px;
+  padding:0 10px;
+  border-radius:8px;
+  border:1px solid var(--accent);
+  background:var(--accent-soft);
+  color:var(--accent);
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  transition:background .15s,color .15s;
+  white-space:nowrap;
+}
+.install-btn:hover{background:var(--accent);color:#fff}
+:root[data-theme=dark] .install-btn:hover{color:#0b0f18}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .install-btn:hover{color:#0b0f18}}
+.install-btn svg{width:13px;height:13px}
+.sheet-handle{display:none}
 .brand span{
   display:block;
   font-size:11.5px;
@@ -901,16 +938,16 @@ body.sheet-min .sheet-toggle svg{transform:rotate(180deg)}
 body.fullscreen aside{display:none}
 body.fullscreen main{width:100%!important;height:100%!important;flex:1!important;min-height:0}
 
-/* Mobile portrait & tablets */
+/* Mobile portrait & tablets — native app bottom-sheet feel */
 @media(max-width:760px){
-  body{flex-direction:column;height:100dvh;padding-top:0}
+  body{flex-direction:column;height:100dvh;padding-top:0;background:var(--bg)}
   main{
     order:1;
-    height:48dvh;
-    min-height:220px;
+    height:52dvh;
+    min-height:240px;
     flex:none;
     width:100%;
-    transition:height .22s ease;
+    transition:height .24s cubic-bezier(.32,.72,0,1);
   }
   aside{
     order:2;
@@ -919,36 +956,63 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     flex:1;
     min-height:0;
     border-right:0;
-    border-top:1px solid var(--line);
-    border-radius:16px 16px 0 0;
-    box-shadow:0 -8px 28px rgba(0,0,0,.18);
+    border-top:1px solid rgba(255,255,255,.10);
+    border-radius:22px 22px 0 0;
+    background:var(--panel);
+    box-shadow:0 -12px 36px rgba(0,0,0,.28);
+    overflow:hidden;
   }
-  body.sheet-min main{height:calc(100dvh - 102px - env(safe-area-inset-bottom,0px))}
+  body.sheet-min main{height:calc(100dvh - 122px - env(safe-area-inset-bottom,0px))}
   body.sheet-min aside .tab-scroll{display:none}
 
-  .aside-header{
-    padding:9px 14px;
-    gap:8px;
+  .sheet-handle{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:7px 0 2px;
+    cursor:pointer;
+    flex-shrink:0;
   }
+  .sheet-handle::before{
+    content:"";
+    width:40px;
+    height:4px;
+    border-radius:999px;
+    background:var(--line-strong);
+    opacity:.7;
+  }
+
+  .aside-header{
+    padding:4px 14px 8px;
+    gap:8px;
+    border-bottom:1px solid var(--line);
+  }
+  .brand{gap:8px}
+  .brand-logo{width:28px;height:28px;border-radius:7px}
   .brand h1{font-size:15px}
   .brand span{display:none}
   .sheet-toggle{display:inline-flex}
   .icon-btn{width:30px;height:28px}
+  .install-btn{height:28px;padding:0 9px;font-size:11px}
 
   .tabs{
-    padding:4px 8px;
-    gap:3px;
+    padding:6px 10px calc(6px + env(safe-area-inset-bottom,0px));
+    gap:4px;
+    border-bottom:1px solid var(--line);
   }
+  body.sheet-min .tabs{border-bottom:0}
   .tab-btn{
-    flex-direction:row;
+    flex-direction:column;
     justify-content:center;
-    gap:5px;
-    padding:8px 4px;
-    font-size:12px;
-    min-height:36px;
+    gap:3px;
+    padding:6px 4px;
+    font-size:10.5px;
+    min-height:44px;
+    border-radius:11px;
   }
-  .section{padding:12px 14px;gap:10px}
-  .section:last-child{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+  .tab-btn svg{width:17px;height:17px}
+  .section{padding:12px 14px;gap:11px}
+  .section:last-child{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 
   /* Prevent iOS Safari auto-zoom on input focus */
   .url-input{font-size:16px;padding:8px 10px}
@@ -1025,12 +1089,20 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 </head>
 <body>
 <aside aria-label="3D model controls">
+  <div class="sheet-handle" id="sheetHandle" role="button" tabindex="0" aria-label="Toggle controls sheet"></div>
   <div class="aside-header">
     <div class="brand">
-      <h1>Image to 3D</h1>
-      <span>Spatial &amp; PBR mesh studio</span>
+      <img src="./icon.svg" alt="Image to 3D logo" class="brand-logo" width="34" height="34">
+      <div class="brand-text">
+        <h1>Image to 3D</h1>
+        <span>Spatial &amp; PBR mesh studio</span>
+      </div>
     </div>
     <div style="display:flex;gap:6px;align-items:center">
+      <button class="install-btn" id="installBtn" type="button" hidden title="Install Image to 3D as an app">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Install
+      </button>
       <button class="sheet-toggle" id="sheetToggleBtn" type="button" title="Expand or collapse controls panel" aria-label="Toggle controls panel">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
@@ -1688,10 +1760,10 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   const orbit = {
     yaw: 0,
     pitch: 0.05,
-    dist: 2.55,
+    dist: 2.02,
     targetYaw: 0,
     targetPitch: 0.05,
-    targetDist: 2.55,
+    targetDist: 2.02,
   };
   let hoverX = 0, hoverY = 0;
   let smoothHoverX = 0, smoothHoverY = 0;
@@ -1701,12 +1773,12 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   let floatStart = performance.now();
 
   function setCameraPreset(preset) {
-    if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = 1.72; }
-    else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = 2.65; }
-    else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = 2.85; }
-    else if (preset === 'back') { orbit.targetYaw = Math.PI; orbit.targetPitch = 0.05; orbit.targetDist = 2.85; }
-    else if (state.mode === 'spatial') { orbit.targetYaw = 0; orbit.targetPitch = 0.05; orbit.targetDist = 2.55; }
-    else { orbit.targetYaw = -0.45; orbit.targetPitch = 0.18; orbit.targetDist = 3.1; }
+    if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = 1.28; }
+    else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = 2.08; }
+    else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = 2.35; }
+    else if (preset === 'back') { orbit.targetYaw = Math.PI; orbit.targetPitch = 0.05; orbit.targetDist = 2.35; }
+    else if (state.mode === 'spatial') { orbit.targetYaw = 0; orbit.targetPitch = 0.05; orbit.targetDist = 2.02; }
+    else { orbit.targetYaw = -0.45; orbit.targetPitch = 0.18; orbit.targetDist = 2.45; }
   }
 
   function updateCameraTransform(snap = false) {
@@ -1759,7 +1831,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     );
 
     const aspectScale = Math.min(1, camera.aspect || 1);
-    const r = dist / Math.max(0.45, aspectScale);
+    const r = dist / Math.max(0.58, aspectScale);
     const cp = Math.cos(pitch);
     camera.position.set(
       r * Math.sin(yaw) * cp,
@@ -1804,7 +1876,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       if (lastPinchDist > 0) {
         const scale = lastPinchDist / Math.max(1, d);
-        orbit.targetDist = Math.max(1.2, Math.min(8.5, orbit.targetDist * scale));
+        orbit.targetDist = Math.max(0.65, Math.min(8.5, orbit.targetDist * scale));
       }
       lastPinchDist = d;
     }
@@ -1826,7 +1898,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   view.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = Math.exp(e.deltaY * 0.0012);
-    orbit.targetDist = Math.max(1.35, Math.min(8.5, orbit.targetDist * factor));
+    orbit.targetDist = Math.max(0.65, Math.min(8.5, orbit.targetDist * factor));
   }, { passive: false });
 
   view.addEventListener('dblclick', e => {
@@ -3467,14 +3539,49 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   $('hudBtn').addEventListener('click', toggleHud);
   $('showHudBtn').addEventListener('click', toggleHud);
 
-  // Mobile bottom-sheet collapse/expand toggle (auto-expands if user taps a tab)
-  $('sheetToggleBtn').addEventListener('click', () => {
-    document.body.classList.toggle('sheet-min');
+  // Mobile bottom-sheet collapse/expand toggle (drag handle + chevron button)
+  const toggleSheet = () => document.body.classList.toggle('sheet-min');
+  $('sheetToggleBtn').addEventListener('click', toggleSheet);
+  $('sheetHandle').addEventListener('click', toggleSheet);
+  $('sheetHandle').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSheet(); }
   });
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       if (document.body.classList.contains('sheet-min')) document.body.classList.remove('sheet-min');
     });
+  });
+
+  // ---------- PWA Service Worker & Install Prompt ----------
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  let deferredInstallPrompt = null;
+  const installBtn = $('installBtn');
+  const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  if (!isStandalone && isIOS) {
+    installBtn.hidden = false;
+  }
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+    setStatus('App installed! Launch from your home screen.', 'ok', 3200);
+  });
+  installBtn.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') installBtn.hidden = true;
+      deferredInstallPrompt = null;
+    } else if (isIOS) {
+      setStatus('On iPhone/iPad: tap Share ↑ then "Add to Home Screen"', 'ok', 5000);
+    }
   });
 
   $('helpBtn').addEventListener('click', e => {
