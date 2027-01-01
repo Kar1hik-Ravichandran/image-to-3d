@@ -1757,13 +1757,18 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   scene.add(gridHelper);
 
   // ---------- Smooth Orbit & Parallax Camera ----------
+  const isCompactViewport = () => view.clientWidth <= 760;
+  const defaultDist = () => {
+    if (state.mode === 'spatial') return isCompactViewport() ? 2.72 : 2.18;
+    return isCompactViewport() ? 3.05 : 2.55;
+  };
   const orbit = {
     yaw: 0,
     pitch: 0.05,
-    dist: 2.02,
+    dist: 2.35,
     targetYaw: 0,
     targetPitch: 0.05,
-    targetDist: 2.02,
+    targetDist: 2.35,
   };
   let hoverX = 0, hoverY = 0;
   let smoothHoverX = 0, smoothHoverY = 0;
@@ -1774,11 +1779,11 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
   function setCameraPreset(preset) {
     if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = 1.28; }
-    else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = 2.08; }
-    else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = 2.35; }
-    else if (preset === 'back') { orbit.targetYaw = Math.PI; orbit.targetPitch = 0.05; orbit.targetDist = 2.35; }
-    else if (state.mode === 'spatial') { orbit.targetYaw = 0; orbit.targetPitch = 0.05; orbit.targetDist = 2.02; }
-    else { orbit.targetYaw = -0.45; orbit.targetPitch = 0.18; orbit.targetDist = 2.45; }
+    else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = isCompactViewport() ? 2.78 : 2.18; }
+    else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = isCompactViewport() ? 2.95 : 2.4; }
+    else if (preset === 'back') { orbit.targetYaw = Math.PI; orbit.targetPitch = 0.05; orbit.targetDist = isCompactViewport() ? 2.95 : 2.4; }
+    else if (state.mode === 'spatial') { orbit.targetYaw = 0; orbit.targetPitch = 0.05; orbit.targetDist = defaultDist(); }
+    else { orbit.targetYaw = -0.45; orbit.targetPitch = 0.18; orbit.targetDist = defaultDist(); }
   }
 
   function updateCameraTransform(snap = false) {
@@ -1833,12 +1838,14 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     const aspectScale = Math.min(1, camera.aspect || 1);
     const r = dist / Math.max(0.58, aspectScale);
     const cp = Math.cos(pitch);
+    // Slight vertical offset on mobile portrait so the subject clears the top floating toolbar
+    const lookY = bobY * 0.3 + (isCompactViewport() ? 0.12 : 0);
     camera.position.set(
       r * Math.sin(yaw) * cp,
-      r * Math.sin(pitch),
+      r * Math.sin(pitch) + lookY,
       r * Math.cos(yaw) * cp
     );
-    camera.lookAt(0, bobY * 0.3, 0);
+    camera.lookAt(0, lookY, 0);
   }
 
   view.addEventListener('pointerdown', e => {
@@ -3756,7 +3763,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   }
 
   function loadImageURL(raw) {
-    const trimmed = (raw || '').trim();
+    let trimmed = (raw || '').trim();
     if (!trimmed) {
       setStatus('Paste an image URL first (https://…).', 'error', 2800);
       $('imgUrl').focus();
@@ -3770,6 +3777,21 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
       } catch {
         setStatus('Enter a valid http://, https://, or data:image/ URL.', 'error', 3600);
+        return;
+      }
+      // Extract real direct image URL from Google Images /imgres?imgurl=... links
+      if (parsed.hostname.includes('google.') && parsed.pathname.includes('/imgres')) {
+        const direct = parsed.searchParams.get('imgurl');
+        if (direct) {
+          trimmed = direct;
+          try { parsed = new URL(trimmed); } catch {}
+        }
+      }
+      // Friendly hint for webpage/share links that are NOT direct image files
+      const host = parsed.hostname.toLowerCase();
+      const sharePageHosts = ['share.google', 'images.app.goo.gl', 'photos.app.goo.gl', 'pin.it', 'instagram.com', 'www.instagram.com', 'pinterest.com', 'www.pinterest.com', 'facebook.com', 'www.facebook.com'];
+      if (sharePageHosts.includes(host)) {
+        setStatus('That is a share webpage link, not a direct image file. Open it, save the photo, then tap Choose image.', 'error', 6200);
         return;
       }
     }
@@ -3792,7 +3814,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
         pg.drawImage(next, 0, 0, 1, 1);
         pg.getImageData(0, 0, 1, 1);
       } catch {
-        setStatus('That website blocks cross-origin image access (CORS). Download/copy it and drag or paste instead.', 'error', 5200);
+        setStatus('That site blocks cross-origin access (CORS). Save the image and tap Choose image instead.', 'error', 5600);
         return;
       }
       let fileLabel = 'URL image';
@@ -3805,7 +3827,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     next.onerror = () => {
       btn.disabled = false;
       btn.textContent = 'Load';
-      setStatus('Could not load that URL. Make sure it links directly to an image and allows CORS.', 'error', 5000);
+      setStatus('Could not load that URL. Use a direct .jpg/.png/.webp link, or save the image and tap Choose image.', 'error', 5800);
     };
     next.src = trimmed;
   }
@@ -4528,6 +4550,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   }).observe(view);
 
   loadSavedSettings();
+  orbit.dist = orbit.targetDist = defaultDist();
   updateCameraTransform(true);
   loadSample('bear');
 
@@ -4544,7 +4567,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
     // Right vector in camera space
     eyeRightVec.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(sep * 0.5);
-    eyeTarget.set(0, modelGroup.position.y * 0.3, 0);
+    eyeTarget.set(0, modelGroup.position.y * 0.3 + (isCompactViewport() ? 0.12 : 0), 0);
 
     const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
