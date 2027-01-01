@@ -1245,12 +1245,18 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
         <button type="button" class="chip-btn" data-sample="mountain">Mountain</button>
       </div>
 
-      <button type="button" class="ai-btn" id="aiDepthBtn" title="Run Depth Anything V2 neural depth model in your browser">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
-        <span id="aiDepthLabel">Run AI Depth (real photos)</span>
-      </button>
+      <div class="ai-row" style="display:flex;gap:6px;align-items:stretch">
+        <button type="button" class="ai-btn" id="aiDepthBtn" style="flex:1" title="Run Depth Anything V2 neural depth model in your browser">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
+          <span id="aiDepthLabel">Run AI Depth</span>
+        </button>
+        <select id="aiModelSelect" aria-label="AI Depth model quality" style="width:94px;flex-shrink:0;font-weight:600;font-size:12px" title="Fast (~25 MB) for mobile or HD (~97 MB) for sharper edges">
+          <option value="small">Fast</option>
+          <option value="base">HD</option>
+        </select>
+      </div>
       <div class="ai-progress" id="aiProgress" hidden><i id="aiProgressBar"></i></div>
-      <div class="ai-note" id="aiNote">Built-in samples use custom 3D depth maps. For your own photos, click AI Depth to download &amp; run Depth Anything V2 locally in the browser.</div>
+      <div class="ai-note" id="aiNote">Built-in samples use custom 3D depth maps. For your own photos, run AI Depth (auto-contrast + edge-preserving smoothing).</div>
     </div>
 
     <div class="section">
@@ -1593,7 +1599,6 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   let aiDepthCanvas = null;     // neural depth map from Depth Anything V2
   let paintDepthCanvas = null;  // user brush-edited depth map overlay
   let brushMode = 'pull';       // 'pull' | 'push'
-  let aiPipeline = null;
   let aiBusy = false;
   let analyzed = null;     // cached Stage 1 output (mask, edt, lum, depthMap, tex, etc.)
   let meshData = null;     // cached exported triangles/attributes
@@ -1817,18 +1822,83 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     yaw: 0,
     pitch: 0.05,
     dist: 2.35,
+    panX: 0,
+    panY: 0,
+    panZ: 0,
     targetYaw: 0,
     targetPitch: 0.05,
     targetDist: 2.35,
+    targetPanX: 0,
+    targetPanY: 0,
+    targetPanZ: 0,
   };
+  const raycaster = new THREE.Raycaster();
+  const ndcVec = new THREE.Vector2();
+  const fallbackPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const hitVec = new THREE.Vector3();
+  const panRight = new THREE.Vector3();
+  const panUp = new THREE.Vector3();
+
+  function clampPan() {
+    orbit.targetPanX = Math.max(-1.25, Math.min(1.25, orbit.targetPanX));
+    orbit.targetPanY = Math.max(-1.25, Math.min(1.25, orbit.targetPanY));
+    orbit.targetPanZ = Math.max(-0.85, Math.min(0.85, orbit.targetPanZ));
+  }
+
+  function pickPointAtClient(clientX, clientY) {
+    const rect = view.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    ndcVec.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndcVec.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndcVec, camera);
+    const hits = raycaster.intersectObjects(modelGroup.children, false);
+    if (hits.length > 0) return { point: hits[0].point.clone(), onModel: true };
+    const hit = raycaster.ray.intersectPlane(fallbackPlane, hitVec);
+    return hit ? { point: hit.clone(), onModel: false } : null;
+  }
+
+  function zoomTowardClient(clientX, clientY, factor) {
+    const oldDist = orbit.targetDist;
+    const minD = minZoomDist();
+    const newDist = Math.max(minD, Math.min(8.5, oldDist * factor));
+    const ratio = newDist / Math.max(0.001, oldDist);
+    if (factor < 1) {
+      // Zoom IN toward exact 3D point under cursor / pinch center!
+      const picked = pickPointAtClient(clientX, clientY);
+      if (picked) {
+        const pull = Math.min(0.85, Math.max(0.0, 1 - ratio) * 1.15);
+        orbit.targetPanX += (picked.point.x - orbit.targetPanX) * pull;
+        orbit.targetPanY += (picked.point.y - orbit.targetPanY) * pull;
+        orbit.targetPanZ += (picked.point.z - orbit.targetPanZ) * pull;
+        clampPan();
+      }
+    } else if (factor > 1) {
+      // Gently relax pan back toward center when zooming back out
+      const relax = Math.min(0.65, (ratio - 1) * 0.75);
+      orbit.targetPanX *= (1 - relax);
+      orbit.targetPanY *= (1 - relax);
+      orbit.targetPanZ *= (1 - relax);
+    }
+    orbit.targetDist = newDist;
+  }
+
   let hoverX = 0, hoverY = 0;
   let smoothHoverX = 0, smoothHoverY = 0;
   let isDragging = false;
+  let isPanning = false;
   let lastPinchDist = 0;
+  let lastPinchMid = null;
   const pointers = new Map();
   let floatStart = performance.now();
 
+  function resetPan() {
+    orbit.targetPanX = 0;
+    orbit.targetPanY = 0;
+    orbit.targetPanZ = 0;
+  }
+
   function setCameraPreset(preset) {
+    resetPan();
     if (preset === 'closer') { orbit.targetYaw = 0; orbit.targetPitch = 0.03; orbit.targetDist = Math.max(minZoomDist(), modelFrontRadius + 0.68); }
     else if (preset === 'front') { orbit.targetYaw = 0; orbit.targetPitch = 0; orbit.targetDist = isCompactViewport() ? 2.78 : 2.18; }
     else if (preset === 'side') { orbit.targetYaw = Math.PI * 0.42; orbit.targetPitch = 0.05; orbit.targetDist = isCompactViewport() ? 2.95 : 2.4; }
@@ -1844,10 +1914,13 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       camera.updateProjectionMatrix();
     }
 
-    const k = snap ? 1 : 0.13;
+    const k = snap ? 1 : 0.14;
     orbit.yaw += (orbit.targetYaw - orbit.yaw) * k;
     orbit.pitch += (orbit.targetPitch - orbit.pitch) * k;
     orbit.dist += (orbit.targetDist - orbit.dist) * k;
+    orbit.panX += (orbit.targetPanX - orbit.panX) * k;
+    orbit.panY += (orbit.targetPanY - orbit.panY) * k;
+    orbit.panZ += (orbit.targetPanZ - orbit.panZ) * k;
     smoothHoverX += (hoverX - smoothHoverX) * (snap ? 1 : 0.11);
     smoothHoverY += (hoverY - smoothHoverY) * (snap ? 1 : 0.11);
 
@@ -1859,11 +1932,11 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     if (state.mode === 'spatial' && !isDragging && !state.spin) {
       const t = (performance.now() - floatStart) * 0.001;
       if (state.motion === 'float') {
-        // Expressive figure-8 sway + floating bob + gentle breathing push-in ("coming closer")
-        yaw += Math.sin(t * 1.1) * 0.34 + smoothHoverX * 0.28;
-        pitch += Math.sin(t * 0.78 + 0.6) * 0.13 - smoothHoverY * 0.16;
-        dist *= 1 - 0.14 * (0.5 + 0.5 * Math.sin(t * 0.92));
-        bobY = Math.sin(t * 1.35) * 0.04;
+        const zoomCalm = Math.min(1, Math.max(0.18, (dist - 1.0) / 1.4));
+        yaw += (Math.sin(t * 1.1) * 0.34 + smoothHoverX * 0.28) * zoomCalm;
+        pitch += (Math.sin(t * 0.78 + 0.6) * 0.13 - smoothHoverY * 0.16) * zoomCalm;
+        dist *= 1 - 0.12 * zoomCalm * (0.5 + 0.5 * Math.sin(t * 0.92));
+        bobY = Math.sin(t * 1.35) * 0.036 * zoomCalm;
       } else if (state.motion === 'mouse') {
         yaw += smoothHoverX * 0.48;
         pitch += -smoothHoverY * 0.30;
@@ -1890,26 +1963,42 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     const r = dist / Math.max(0.58, aspectScale);
     const cp = Math.cos(pitch);
     // Slight vertical offset on mobile portrait so the subject clears the top floating toolbar
-    const lookY = bobY * 0.3 + (isCompactViewport() ? 0.12 : 0);
+    const lookX = orbit.panX;
+    const lookY = orbit.panY + bobY * 0.3 + (isCompactViewport() ? 0.10 : 0);
+    const lookZ = orbit.panZ;
     camera.position.set(
-      r * Math.sin(yaw) * cp,
-      r * Math.sin(pitch) + lookY,
-      r * Math.cos(yaw) * cp
+      lookX + r * Math.sin(yaw) * cp,
+      lookY + r * Math.sin(pitch),
+      lookZ + r * Math.cos(yaw) * cp
     );
-    camera.lookAt(0, lookY, 0);
+    camera.lookAt(lookX, lookY, lookZ);
   }
+
+  view.addEventListener('contextmenu', e => e.preventDefault());
 
   view.addEventListener('pointerdown', e => {
     if (e.target.closest('button,.toolbar')) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     view.setPointerCapture(e.pointerId);
     isDragging = true;
+    isPanning = e.button === 1 || e.button === 2 || e.shiftKey;
     view.classList.add('grabbing');
     if (pointers.size === 2) {
       const pts = [...pointers.values()];
       lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      lastPinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
     }
   });
+
+  function applyPanDelta(dx, dy) {
+    const panScale = orbit.dist * 0.0022;
+    panRight.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(-dx * panScale);
+    panUp.set(0, 1, 0).applyQuaternion(camera.quaternion).multiplyScalar(dy * panScale);
+    orbit.targetPanX += panRight.x + panUp.x;
+    orbit.targetPanY += panRight.y + panUp.y;
+    orbit.targetPanZ += panRight.z + panUp.z;
+    clampPan();
+  }
 
   view.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) {
@@ -1927,16 +2016,25 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     if (pointers.size === 1) {
       const dx = curr.x - prev.x;
       const dy = curr.y - prev.y;
-      orbit.targetYaw -= dx * 0.0085;
-      orbit.targetPitch = Math.max(-1.46, Math.min(1.46, orbit.targetPitch + dy * 0.0085));
+      if (isPanning) {
+        applyPanDelta(dx, dy);
+      } else {
+        orbit.targetYaw -= dx * 0.0085;
+        orbit.targetPitch = Math.max(-1.46, Math.min(1.46, orbit.targetPitch + dy * 0.0085));
+      }
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (lastPinchMid) {
+        applyPanDelta(mid.x - lastPinchMid.x, mid.y - lastPinchMid.y);
+      }
       if (lastPinchDist > 0) {
         const scale = lastPinchDist / Math.max(1, d);
-        orbit.targetDist = Math.max(minZoomDist(), Math.min(8.5, orbit.targetDist * scale));
+        zoomTowardClient(mid.x, mid.y, scale);
       }
       lastPinchDist = d;
+      lastPinchMid = mid;
     }
   });
 
@@ -1944,9 +2042,10 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
   function endPointer(e) {
     pointers.delete(e.pointerId);
-    if (pointers.size < 2) lastPinchDist = 0;
+    if (pointers.size < 2) { lastPinchDist = 0; lastPinchMid = null; }
     if (pointers.size === 0) {
       isDragging = false;
+      isPanning = false;
       view.classList.remove('grabbing');
     }
   }
@@ -1956,12 +2055,22 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   view.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = Math.exp(e.deltaY * 0.0012);
-    orbit.targetDist = Math.max(minZoomDist(), Math.min(8.5, orbit.targetDist * factor));
+    zoomTowardClient(e.clientX, e.clientY, factor);
   }, { passive: false });
 
   view.addEventListener('dblclick', e => {
     if (e.target.closest('button,.toolbar')) return;
-    setCameraPreset('iso');
+    const picked = pickPointAtClient(e.clientX, e.clientY);
+    if (picked && picked.onModel && orbit.targetDist > minZoomDist() + 0.15) {
+      orbit.targetPanX = picked.point.x;
+      orbit.targetPanY = picked.point.y;
+      orbit.targetPanZ = picked.point.z;
+      clampPan();
+      orbit.targetDist = Math.max(minZoomDist(), Math.min(orbit.targetDist * 0.58, modelFrontRadius + 0.68));
+      setStatus('Focused on clicked area · Double-click empty space or press R to reset', '', 2600);
+    } else {
+      setCameraPreset('iso');
+    }
   });
 
   view.addEventListener('keydown', e => {
@@ -2313,8 +2422,8 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     sampleDepthCanvas = d;
     state.name = label.toLowerCase().replace(/\s+/g, '-');
     state.label = label;
-    $('aiDepthLabel').textContent = 'Run AI Depth (real photos)';
-    $('aiNote').textContent = 'Built-in samples use custom 3D depth maps. For your own photos, click AI Depth to download & run Depth Anything V2 locally in the browser.';
+    $('aiDepthLabel').textContent = 'Run AI Depth';
+    $('aiNote').textContent = 'Built-in samples use custom 3D depth maps. For your own photos, run AI Depth (auto-contrast + edge-preserving smoothing).';
     syncModeUI();
     analyzeAndBuild();
     setCameraPreset('iso');
@@ -4339,77 +4448,162 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   $('expDepthPng').addEventListener('click', exportDepthPNG);
   $('expWebm').addEventListener('click', recordWebM);
 
-  // ---------- In-Browser Neural AI Depth (Depth Anything V2 Small) ----------
+  // ---------- In-Browser Neural AI Depth (Depth Anything V2 Small / Base) ----------
+  const aiPipelines = {};
+  let aiBackend = '';
+
+  // Percentile contrast stretch + gamma pop + fast edge-preserving bilateral smooth
+  function enhanceAIDepthCanvas(rawData, width, height, channels) {
+    const n = width * height;
+    const vals = new Float32Array(n);
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+      const v = rawData[i * channels];
+      vals[i] = v / 255;
+      hist[Math.max(0, Math.min(255, v | 0))]++;
+    }
+
+    // Clip 2nd & 98th percentiles so outliers don't flatten the actual foreground subject!
+    const lowTarget = n * 0.02;
+    const highTarget = n * 0.98;
+    let acc = 0, pLow = 0, pHigh = 255;
+    for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= lowTarget) { pLow = b; break; } }
+    acc = 0;
+    for (let b = 0; b < 256; b++) { acc += hist[b]; if (acc >= highTarget) { pHigh = b; break; } }
+    const lo = pLow / 255;
+    const span = Math.max(0.05, (pHigh - pLow) / 255);
+
+    const norm = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = Math.max(0, Math.min(1, (vals[i] - lo) / span));
+      // Gentle pop curve lifts near foreground faces/objects clearly toward viewer
+      norm[i] = Math.pow(t, 0.90);
+    }
+
+    // Fast 3x3 edge-preserving bilateral filter (melts AI blotches while keeping sharp edges!)
+    const out = new Float32Array(n);
+    const sigmaRangeInv = 1 / (2 * 0.08 * 0.08);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const c = norm[i];
+        let sum = c, wSum = 1;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            const nv = norm[ny * width + nx];
+            const diff = nv - c;
+            const w = Math.exp(-(diff * diff) * sigmaRangeInv);
+            sum += nv * w;
+            wSum += w;
+          }
+        }
+        out[i] = sum / wSum;
+      }
+    }
+
+    const dc = document.createElement('canvas');
+    dc.width = width;
+    dc.height = height;
+    const dg = dc.getContext('2d');
+    const imgData = dg.createImageData(width, height);
+    for (let i = 0; i < n; i++) {
+      const byte = Math.round(Math.max(0, Math.min(1, out[i])) * 255);
+      imgData.data[i * 4] = byte;
+      imgData.data[i * 4 + 1] = byte;
+      imgData.data[i * 4 + 2] = byte;
+      imgData.data[i * 4 + 3] = 255;
+    }
+    dg.putImageData(imgData, 0, 0);
+    return dc;
+  }
+
   async function runAIDepth() {
     if (!sourceImg || aiBusy) return;
     aiBusy = true;
+    const tier = $('aiModelSelect').value === 'base' ? 'base' : 'small';
+    const modelId = tier === 'base' ? 'onnx-community/depth-anything-v2-base' : 'onnx-community/depth-anything-v2-small';
+    const sizeLabel = tier === 'base' ? '~97 MB' : '~25 MB';
     const btn = $('aiDepthBtn');
     const lbl = $('aiDepthLabel');
+    const sel = $('aiModelSelect');
     const prog = $('aiProgress');
     const bar = $('aiProgressBar');
     btn.disabled = true;
+    sel.disabled = true;
     prog.hidden = false;
-    bar.style.width = '8%';
+    bar.style.width = '6%';
 
     try {
-      if (!aiPipeline) {
-        lbl.textContent = 'Loading AI model (~25 MB)…';
-        setStatus('Loading Depth Anything V2 in browser (cached after first download)…');
+      if (!aiPipelines[tier]) {
+        lbl.textContent = `Loading ${tier === 'base' ? 'HD' : 'Fast'} (${sizeLabel})…`;
+        setStatus(`Downloading Depth Anything V2 (${tier === 'base' ? 'HD' : 'Fast'}) — cached locally after first run…`);
         const { pipeline, env } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.1/dist/transformers.min.js');
         env.allowLocalModels = false;
+        const fileProgress = new Map();
         const progressCb = info => {
-          if (info && typeof info.progress === 'number') {
-            bar.style.width = Math.max(8, Math.min(95, info.progress)) + '%';
+          if (info && info.file && typeof info.progress === 'number') {
+            fileProgress.set(info.file, info.progress);
+            const avg = [...fileProgress.values()].reduce((a, b) => a + b, 0) / Math.max(1, fileProgress.size);
+            bar.style.width = Math.max(6, Math.min(94, avg)) + '%';
+            lbl.textContent = `Downloading… ${Math.round(avg)}%`;
           }
         };
         try {
-          aiPipeline = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', {
+          aiPipelines[tier] = await pipeline('depth-estimation', modelId, {
             device: 'webgpu',
             progress_callback: progressCb,
           });
+          aiBackend = 'WebGPU';
         } catch {
-          aiPipeline = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', {
+          aiPipelines[tier] = await pipeline('depth-estimation', modelId, {
             device: 'wasm',
             progress_callback: progressCb,
           });
+          aiBackend = 'WASM';
         }
       }
 
-      lbl.textContent = 'Estimating real 3D depth…';
-      bar.style.width = '92%';
+      lbl.textContent = 'Analyzing 3D depth…';
+      bar.style.width = '94%';
+      const t0 = performance.now();
 
-      // Convert current sourceImg to clean data URL canvas (white bg if transparent)
+      // Smart neutral studio backdrop fill for transparent PNG cutouts so dark hair/objects stay separated!
       const iw = sourceImg.naturalWidth || sourceImg.width;
       const ih = sourceImg.naturalHeight || sourceImg.height;
-      const s = Math.min(1, 518 / Math.max(iw, ih));
+      const maxDim = tier === 'base' ? 644 : 518;
+      const s = Math.min(1, maxDim / Math.max(iw, ih));
       const c = document.createElement('canvas');
       c.width = Math.max(16, Math.round(iw * s));
       c.height = Math.max(16, Math.round(ih * s));
       const g = c.getContext('2d');
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, c.width, c.height);
+      // Measure average foreground luminance to pick a contrasting background tone
       g.drawImage(sourceImg, 0, 0, c.width, c.height);
-
-      const out = await aiPipeline(c.toDataURL('image/png'));
-      const depthImg = out.depth; // RawImage { data, width, height, channels }
-      const dc = document.createElement('canvas');
-      dc.width = depthImg.width;
-      dc.height = depthImg.height;
-      const dg = dc.getContext('2d');
-      const imgData = dg.createImageData(depthImg.width, depthImg.height);
-      const src = depthImg.data;
-      const ch = depthImg.channels || 1;
-      for (let i = 0; i < depthImg.width * depthImg.height; i++) {
-        const v = src[i * ch];
-        imgData.data[i * 4] = v;
-        imgData.data[i * 4 + 1] = v;
-        imgData.data[i * 4 + 2] = v;
-        imgData.data[i * 4 + 3] = 255;
+      const probeData = g.getImageData(0, 0, c.width, c.height).data;
+      let lumSum = 0, lumCnt = 0;
+      for (let i = 0; i < probeData.length; i += 16) {
+        if (probeData[i + 3] > 128) {
+          lumSum += probeData[i] * 0.299 + probeData[i + 1] * 0.587 + probeData[i + 2] * 0.114;
+          lumCnt++;
+        }
       }
-      dg.putImageData(imgData, 0, 0);
+      const avgLum = lumCnt ? lumSum / lumCnt : 128;
+      const bgFill = avgLum < 120 ? '#d8dee9' : '#232b3d';
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = bgFill;
+      g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'source-over';
 
-      aiDepthCanvas = dc;
+      const out = await aiPipelines[tier](c.toDataURL('image/png'));
+      const depthImg = out.depth;
+      aiDepthCanvas = enhanceAIDepthCanvas(depthImg.data, depthImg.width, depthImg.height, depthImg.channels || 1);
       paintDepthCanvas = null;
+
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
       state.mode = 'spatial';
       state.previewMode = 'depth';
       $('previewModeBtn').textContent = 'Depth';
@@ -4417,17 +4611,18 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       syncModeUI();
       analyzeAndBuild();
       setCameraPreset('iso');
-      $('aiNote').textContent = 'AI Depth active (Depth Anything V2). Move cursor or drag Pop-out depth & Volume fullness!';
+      $('aiNote').textContent = `AI Depth active (${tier === 'base' ? 'HD' : 'Fast'} · ${aiBackend} · ${secs}s · auto-contrast + edge-smooth). Use Paint to fine-tune!`;
       bar.style.width = '100%';
-      setStatus('AI Depth ready — move mouse or scroll closer!', 'ok', 3500);
+      setStatus(`AI Depth ready (${aiBackend} · ${secs}s) — pinch/scroll any spot to zoom in!`, 'ok', 4200);
     } catch (err) {
       console.error(err);
-      setStatus('AI Depth failed to load. Check internet connection or WebGL/WASM support.', 'error', 4800);
-      $('aiNote').textContent = 'Could not load Depth Anything V2 model right now. Using built-in depth.';
+      setStatus('AI Depth failed to load. Check internet connection or try Fast mode.', 'error', 5000);
+      $('aiNote').textContent = 'Could not load Depth Anything V2 right now. Try Fast mode or check your connection.';
     } finally {
       aiBusy = false;
       btn.disabled = false;
-      lbl.textContent = aiDepthCanvas ? 'Re-run AI Depth' : 'Run AI Depth (real photos)';
+      sel.disabled = false;
+      lbl.textContent = aiDepthCanvas ? 'Re-run AI Depth' : 'Run AI Depth';
       setTimeout(() => { prog.hidden = true; bar.style.width = '0%'; }, 500);
     }
   }
@@ -4700,7 +4895,7 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
 
     // Right vector in camera space
     eyeRightVec.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(sep * 0.5);
-    eyeTarget.set(0, modelGroup.position.y * 0.3 + (isCompactViewport() ? 0.12 : 0), 0);
+    eyeTarget.set(orbit.panX, orbit.panY + modelGroup.position.y * 0.3 + (isCompactViewport() ? 0.10 : 0), orbit.panZ);
 
     const prevAuto = renderer.autoClear;
     renderer.autoClear = false;
