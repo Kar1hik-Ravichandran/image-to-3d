@@ -224,8 +224,9 @@ aside{
 .file-btn input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 
 .url-form{display:flex;gap:6px;align-items:stretch}
+.url-input-wrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}
 .url-input{
-  flex:1;
+  width:100%;
   min-width:0;
   font:inherit;
   font-size:12.5px;
@@ -233,8 +234,28 @@ aside{
   background:var(--panel-2);
   border:1px solid var(--line);
   border-radius:8px;
-  padding:7px 9px;
+  padding:7px 32px 7px 9px;
 }
+.url-clear{
+  position:absolute;
+  right:4px;
+  top:50%;
+  transform:translateY(-50%);
+  width:24px;
+  height:24px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:var(--line);
+  color:var(--ink);
+  font:700 14px/1 system-ui,sans-serif;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  transition:background .15s;
+}
+.url-clear:hover{background:var(--line-strong)}
 .url-input::placeholder{color:var(--muted)}
 .url-input:focus{border-color:var(--accent)}
 .url-btn{
@@ -1015,7 +1036,8 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   .section:last-child{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 
   /* Prevent iOS Safari auto-zoom on input focus */
-  .url-input{font-size:16px;padding:8px 10px}
+  .url-input{font-size:16px;padding:8px 38px 8px 10px}
+  .url-clear{width:28px;height:28px;right:5px;font-size:16px}
   .url-btn{padding:0 14px;font-size:13px}
   .file-btn{padding:11px 12px;font-size:14px}
   .chip-btn,.seg button,.exp-btn,.ai-btn{min-height:36px}
@@ -1144,7 +1166,10 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       </div>
 
       <form class="url-form" id="urlForm" autocomplete="off">
-        <input type="url" class="url-input" id="imgUrl" placeholder="Paste image URL (https://…)" aria-label="Image URL" spellcheck="false">
+        <div class="url-input-wrap">
+          <input type="url" class="url-input" id="imgUrl" placeholder="Paste image URL (https://…)" aria-label="Image URL" spellcheck="false">
+          <button type="button" class="url-clear" id="clearUrlBtn" aria-label="Clear image URL" title="Clear URL" hidden>&times;</button>
+        </div>
         <button type="submit" class="url-btn" id="loadUrlBtn">Load</button>
       </form>
 
@@ -3831,6 +3856,17 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
     };
     next.src = trimmed;
   }
+
+  const syncUrlClearBtn = () => {
+    $('clearUrlBtn').hidden = !$('imgUrl').value.length;
+  };
+  $('imgUrl').addEventListener('input', syncUrlClearBtn);
+  $('imgUrl').addEventListener('paste', () => setTimeout(syncUrlClearBtn, 0));
+  $('clearUrlBtn').addEventListener('click', () => {
+    $('imgUrl').value = '';
+    syncUrlClearBtn();
+    $('imgUrl').focus();
+  });
 
   $('urlForm').addEventListener('submit', e => {
     e.preventDefault();
