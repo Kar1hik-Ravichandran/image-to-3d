@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151c2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Image to 3D — Browser 3D Mesh Studio</title>
 <meta name="description" content="Convert any image into a watertight 3D model in the browser. Supports Solid inflation, Extruded cutouts, Relief heightmaps, live sculpting controls, studio lighting, and GLB/STL/OBJ/PNG export.">
 <style>
@@ -66,9 +70,9 @@
   --ok:#4cd495;
   color-scheme:dark;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;overflow:hidden}
+html,body{height:100%;height:100dvh;margin:0;overflow:hidden;overscroll-behavior:none}
 body{
   background:var(--bg);
   color:var(--ink);
@@ -77,6 +81,8 @@ body{
   display:flex;
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
+  padding-left:env(safe-area-inset-left,0px);
+  padding-right:env(safe-area-inset-right,0px);
 }
 
 /* Sidebar */
@@ -647,6 +653,8 @@ main canvas{display:block;width:100%;height:100%}
   flex:1;
   overflow-y:auto;
   overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
   scrollbar-width:thin;
   scrollbar-color:var(--line-strong) transparent;
 }
@@ -872,26 +880,146 @@ body.hud-hidden .show-hud-btn:hover{opacity:1}
 }
 .paint-row{display:flex;gap:6px;align-items:center}
 
+/* Mobile sheet grip (hidden on desktop) */
+.sheet-toggle{
+  display:none;
+  width:32px;
+  height:28px;
+  padding:0;
+  border-radius:8px;
+  border:1px solid var(--line);
+  background:var(--panel-2);
+  color:var(--ink);
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+}
+.sheet-toggle svg{width:15px;height:15px;transition:transform .2s}
+body.sheet-min .sheet-toggle svg{transform:rotate(180deg)}
+
 /* Full screen mode */
 body.fullscreen aside{display:none}
 body.fullscreen main{width:100%!important;height:100%!important;flex:1!important;min-height:0}
 
-/* Mobile */
+/* Mobile portrait & tablets */
 @media(max-width:760px){
-  body{flex-direction:column}
-  main{height:50vh;min-height:260px;flex:none;width:100%}
+  body{flex-direction:column;height:100dvh;padding-top:0}
+  main{
+    order:1;
+    height:48dvh;
+    min-height:220px;
+    flex:none;
+    width:100%;
+    transition:height .22s ease;
+  }
   aside{
+    order:2;
     width:100%;
     height:auto;
     flex:1;
+    min-height:0;
     border-right:0;
     border-top:1px solid var(--line);
+    border-radius:16px 16px 0 0;
+    box-shadow:0 -8px 28px rgba(0,0,0,.18);
   }
-  .hud-top-left{top:10px;left:10px;max-width:45%}
-  .hud-top-right{top:10px;right:10px;max-width:calc(100% - 20px);gap:4px}
-  .hud-bottom{bottom:10px}
-  .pill-btn{height:26px;padding:0 6px;font-size:10.5px}
+  body.sheet-min main{height:calc(100dvh - 102px - env(safe-area-inset-bottom,0px))}
+  body.sheet-min aside .tab-scroll{display:none}
+
+  .aside-header{
+    padding:9px 14px;
+    gap:8px;
+  }
+  .brand h1{font-size:15px}
+  .brand span{display:none}
+  .sheet-toggle{display:inline-flex}
+  .icon-btn{width:30px;height:28px}
+
+  .tabs{
+    padding:4px 8px;
+    gap:3px;
+  }
+  .tab-btn{
+    flex-direction:row;
+    justify-content:center;
+    gap:5px;
+    padding:8px 4px;
+    font-size:12px;
+    min-height:36px;
+  }
+  .section{padding:12px 14px;gap:10px}
+  .section:last-child{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+
+  /* Prevent iOS Safari auto-zoom on input focus */
+  .url-input{font-size:16px;padding:8px 10px}
+  .url-btn{padding:0 14px;font-size:13px}
+  .file-btn{padding:11px 12px;font-size:14px}
+  .chip-btn,.seg button,.exp-btn,.ai-btn{min-height:36px}
+  .rig-btn{min-height:48px}
+  select{font-size:15px;padding:8px 10px}
+
+  /* Bigger thumb-friendly slider knobs */
+  input[type=range]{height:6px;margin:7px 0}
+  input[type=range]::-webkit-slider-thumb{width:22px;height:22px}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px}
+
+  .paint-canvas-wrap{max-width:220px;margin:0 auto}
+
+  /* Non-overlapping scrollable floating toolbar */
+  .hud-top-right{
+    top:calc(env(safe-area-inset-top,0px) + 8px);
+    left:8px;
+    right:8px;
+    flex-wrap:nowrap;
+    justify-content:flex-start;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    gap:6px;
+    padding-bottom:2px;
+  }
+  .hud-top-right::-webkit-scrollbar{display:none}
+  .toolbar{flex-shrink:0;padding:3px}
+  .pill-btn{height:30px;padding:0 9px;font-size:11.5px;white-space:nowrap}
   #helpBtn{display:none}
+
+  .hud-top-left{
+    top:calc(env(safe-area-inset-top,0px) + 50px);
+    left:8px;
+    max-width:none;
+  }
+  .stat-pill{padding:4px 9px;font-size:10.5px;gap:6px}
+
+  .hud-bottom{
+    bottom:8px;
+    left:8px;
+    right:8px;
+    transform:none;
+    max-width:none;
+    display:flex;
+    justify-content:center;
+  }
+  .status-pill{
+    font-size:11px;
+    padding:5px 11px;
+    white-space:normal;
+    text-align:center;
+    max-width:100%;
+    line-height:1.25;
+  }
+  .show-hud-btn{top:calc(env(safe-area-inset-top,0px) + 10px);right:10px}
+}
+
+/* Very short phone landscape */
+@media(max-height:500px) and (orientation:landscape){
+  body{flex-direction:row}
+  main{order:2;height:100%!important;flex:1;min-height:0;width:auto}
+  aside{order:1;width:270px;height:100%;flex:none;border-top:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
+  .sheet-toggle{display:none}
+  .brand span{display:none}
+  .aside-header{padding:8px 12px}
+  .tabs{padding:4px 6px}
+  .tab-btn{flex-direction:row;font-size:11px;padding:6px 2px}
 }
 </style>
 </head>
@@ -902,9 +1030,14 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
       <h1>Image to 3D</h1>
       <span>Spatial &amp; PBR mesh studio</span>
     </div>
-    <button class="icon-btn" id="themeBtn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-    </button>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="sheet-toggle" id="sheetToggleBtn" type="button" title="Expand or collapse controls panel" aria-label="Toggle controls panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button class="icon-btn" id="themeBtn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
   </div>
 
   <nav class="tabs" role="tablist" aria-label="Studio panels">
@@ -3333,6 +3466,16 @@ body.fullscreen main{width:100%!important;height:100%!important;flex:1!important
   }
   $('hudBtn').addEventListener('click', toggleHud);
   $('showHudBtn').addEventListener('click', toggleHud);
+
+  // Mobile bottom-sheet collapse/expand toggle (auto-expands if user taps a tab)
+  $('sheetToggleBtn').addEventListener('click', () => {
+    document.body.classList.toggle('sheet-min');
+  });
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (document.body.classList.contains('sheet-min')) document.body.classList.remove('sheet-min');
+    });
+  });
 
   $('helpBtn').addEventListener('click', e => {
     e.stopPropagation();
